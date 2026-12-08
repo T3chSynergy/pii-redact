@@ -51,6 +51,12 @@
   bearbeiten“).
 - **KI-Nachprüfung fragt bei einem anderen Server erneut:** Die Rückfrage vor dem Senden kam bisher einmal pro
   Programmstart. Jetzt kommt sie erneut, wenn sich der Server seitdem geändert hat.
+- `filelock` 4.2.4 → 4.3.3: behebt die im Dezember 2026 gemeldeten Lücken in den Sperrdateien (Dependabot:
+  23 Meldungen, 4 mittel, 19 niedrig; behoben ab 4.3.0). Ausnutzbar sind sie nur, wenn ein anderes Konto auf
+  demselben Rechner die Sperrdateien verändern kann; die meisten betreffen Sperrarten, die hier gar nicht verwendet
+  werden. pii-redact nutzt `filelock` nicht selbst; es kommt indirekt über `tldextract` und `huggingface-hub` mit,
+  die nur `FileLock` und `SoftFileLock` verwenden. Mindestversion in `pyproject.toml` und `requirements.txt` auf
+  4.3.0 angehoben.
 
 **Ordner-Bearbeitung**
 - **Ergebnisse als ZIP weitergeben:** „Als ZIP …“ in der Arbeitsliste bzw. *Datei → Ergebnisse als ZIP speichern …*

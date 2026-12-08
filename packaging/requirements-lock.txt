@@ -19,7 +19,7 @@ colorama==0.4.6
 colorlog==6.12.0
 confection==1.3.4
 cymem==2.0.16
-filelock==4.2.4
+filelock==4.3.3
 flatbuffers==25.12.19
 fsspec==2026.9.0
 h11==0.16.0
