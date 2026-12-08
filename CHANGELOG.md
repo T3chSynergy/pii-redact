@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.8.8 – 08.12.2026
 
 **Sicherheit**
 - **Kein Hängenbleiben mehr bei präparierten PDFs:** Stand im Inhalt einer Seite mit ausgeblendeten Ebenen eine
@@ -100,6 +100,13 @@
   Ligatur im PDF – „ff“, „fi“ oder „fl“ als ein Zeichen, typisch für Dokumente aus LaTeX („Hoﬀmann“) –, meldete
   die Kontrolle nach dem Export ihn nicht als „an anderer Stelle noch lesbar“. Die Kontrolle vor dem Speichern
   fand solche Stellen schon bisher.
+
+**Intern**
+- Typprüfung mit mypy für den Kern des Programms (`src/pii_redact/core`): jede Funktion mit vollständigen
+  Typangaben, Prüfung in der CI neben ruff. Ohne geändertes Verhalten; an drei Stellen, die vorher mit einem
+  unklaren Fehler abgebrochen wären, steht jetzt eine ausdrückliche Prüfung.
+- `tools/ergebnis_vergleich.py`: `--behalten` legt den Ordner an, statt nach beiden Aufnahmen abzubrechen.
+- CI: GitHub Actions aktualisiert (`actions/checkout` 7, `actions/setup-python` 7, `actions/cache` 6).
 
 ## 0.8.7 – 11.11.2026
 
