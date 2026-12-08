@@ -16,7 +16,7 @@ Nummern über zwei Zeilen werden vollständig geschwärzt – Anwendermeldung); 
 README mit Download der fertigen Version zuerst); v0.8.0 (Barrierefreiheit, Kommandozeile ohne Klartext/`--ueberschreiben`,
 Testtexte + Erkennungsquote, Refactoring PDF-Laden; davor 0.7.2: Office-Hinweis, CI mit automatischem Release-Build;
 0.7.1: Refactoring Hauptfenster, `.tmp`-Export, 0.7.0: Python 3.14, 0.6.0: ZIP statt MSI, 0.5.0: KI-Nachprüfung +
-Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 08.12.2026; 0.8.8: #89–#101 in der CI geprüft – Windows-Tests, Build in #100/#101 –, Windows-Klicktest des Nutzers stand bei der Release-Vorbereitung aus; 0.8.7: Klicktest des Nutzers unter Windows auf `dev` einschließlich #85, dabei der Fehlalarm aus #82 bestätigt behoben; PR #67–#74 für 0.8.6 nur in der CI geprüft, kein eigener Windows-Klicktest des Nutzers vor dem Release; Release-Builds 0.8.4 und 0.8.5 in der CI erfolgreich). `run.bat` und `build.bat` auf Windows mit
+Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 08.12.2026; 0.8.8: #89–#101 in der CI geprüft – Windows-Tests, Build in #100/#101 –, Windows-Klicktest des Nutzers stand bei der Release-Vorbereitung aus, Release-Build 0.8.8 in der CI erfolgreich; 0.8.7: Klicktest des Nutzers unter Windows auf `dev` einschließlich #85, dabei der Fehlalarm aus #82 bestätigt behoben; PR #67–#74 für 0.8.6 nur in der CI geprüft, kein eigener Windows-Klicktest des Nutzers vor dem Release; Release-Builds 0.8.4 und 0.8.5 in der CI erfolgreich). `run.bat` und `build.bat` auf Windows mit
 3.14 erfolgreich getestet (26.10.2026, Stand 0.8.3: Klicktest, Selbsttest, ETW-Aufzeichnung ohne Modell-Ereignisse). v0.3.0 läuft auf dem Test-PC.
 
 ## Arbeitsweise
@@ -41,6 +41,10 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 08.12.2026; 0.8.8: 
   `v<Version aus __init__.py>` heißen, sonst bricht der Build ab. Danach prüfen, ob die Anhänge da sind
   (`get_release_by_tag`; erster automatischer Release-Build v0.7.2 am 02.10.2026 erfolgreich, ca. 7 Minuten,
   mit Attestation).
+  **Abschnitt „Wichtig beim Update“** oben in Release und `CHANGELOG.md`, wenn sich beim Umstieg etwas anders
+  verhält (Vorgaben der IT, Arbeitsstand, Protokoll, Kommandozeile) – nur Bestätigtes, keine pauschale Warnung
+  (erstmals 0.8.8). Anhänge prüfen: `.sha256` gleich `digest` des ZIP, Modell-ZIP gleich dem vorigen Release,
+  Attestation über `gh api repos/T3chSynergy/pii-redact/attestations/sha256:<digest>`.
 - Entwicklung unter Windows (`setup.bat`, `run.bat`, `build.bat`). In einer Claude-Cloud-Sitzung lassen sich
   Python-Kern und Tests prüfen (`pip install -e ".[dev]"`, `python -m spacy download de_core_news_md`,
   `pytest`), aber keine Windows-Builds. Hugging Face ist aus der Cloud standardmäßig gesperrt → Modell-Download/-Umwandlung
@@ -136,8 +140,8 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 08.12.2026; 0.8.8: 
     2026.10.19. Pillow nur über rapidocr; `ocr.py` übergibt ein ndarray, Pillows Datei-Decoder laufen nie.
   - 26.10.2026: Sicherheitsupdate filelock 4.0.3 → 4.2.4 (3 CVEs, Fix ab 4.2.1); nur indirekt über
     tldextract/huggingface-hub, im Programm nicht direkt genutzt.
-  - 08.12.2026: Sicherheitsupdate filelock 4.2.4 → 4.3.3 (23 Dependabot-Meldungen, 4 mittel/19 niedrig, pip-audit
-    kennt 30; Fix ab 4.3.0). 4.3 baut die Interna um (private Module umbenannt), öffentliche Schnittstelle und
+  - 08.12.2026: Sicherheitsupdate filelock 4.2.4 → 4.3.3 (30 Dependabot-Meldungen, 5 mittel/25 niedrig – zunächst
+    23, der Rest am selben Tag nachgetragen; Fix ab 4.3.0). 4.3 baut die Interna um (private Module umbenannt), öffentliche Schnittstelle und
     Signaturen gleich. tldextract nutzt nur `FileLock`, huggingface-hub `FileLock`/`SoftFileLock`/`Timeout`.
   - **Sicherheitsmeldungen aus der Cloud lesen:** Dependabot geht (`gh api repos/T3chSynergy/pii-redact/dependabot/alerts`),
     CodeQL-Funde nicht (403 „Resource not accessible by integration“ – der Claude-App fehlt das Recht), Secret

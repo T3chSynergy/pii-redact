@@ -2,6 +2,20 @@
 
 ## 0.8.8 – 08.12.2026
 
+**Wichtig beim Update von 0.8.7 oder älter**
+- **Für die IT – Vorgaben nach dem Verteilen prüfen:** `defaults.json` und zusätzliche Modelle unter
+  `C:\ProgramData\pii-redact` gelten nur noch, wenn ausschließlich SYSTEM, Administratoren oder TrustedInstaller sie
+  ändern dürfen. Andernfalls übergeht das Programm sie mit einem Hinweis und arbeitet mit den Voreinstellungen –
+  also etwa ohne gesperrte Einstellungen, Ausnahmeliste oder Server für die KI-Nachprüfung. Bitte nach dem Verteilen
+  auf einem Rechner `pii-redact-cli.exe --selftest` aufrufen: Die Ausgabe nennt übergangene Dateien mit Grund und
+  ungültige Werte in den Einstellungen. Befehle zum Sperren des Ordners: `packaging/README.md`, „Zentrale Vorgaben“.
+- **Gemeinsam genutzte Zielordner: alle gleichzeitig auf 0.8.8 umstellen.** Der Arbeitsstand der
+  Ordner-Bearbeitung heißt jetzt „pii-redact-arbeitsstand (nicht weitergeben).json“ und hat ein neues Format;
+  0.8.8 entfernt beim Speichern die Datei unter dem alten Namen. Eine ältere Version findet den Arbeitsstand danach
+  nicht mehr und beginnt von vorn.
+- **Protokoll:** Die Spalte „SHA-256 Original“ entfällt. Wer das Protokoll (CSV) automatisch auswertet, muss das
+  anpassen.
+
 **Sicherheit**
 - **Kein Hängenbleiben mehr bei präparierten PDFs:** Stand im Inhalt einer Seite mit ausgeblendeten Ebenen eine
   sehr lange Ziffernfolge, wuchs die Zeit zum Laden quadratisch – bei einer Million Ziffern rund eine Stunde. Das
@@ -52,7 +66,7 @@
 - **KI-Nachprüfung fragt bei einem anderen Server erneut:** Die Rückfrage vor dem Senden kam bisher einmal pro
   Programmstart. Jetzt kommt sie erneut, wenn sich der Server seitdem geändert hat.
 - `filelock` 4.2.4 → 4.3.3: behebt die im Dezember 2026 gemeldeten Lücken in den Sperrdateien (Dependabot:
-  23 Meldungen, 4 mittel, 19 niedrig; behoben ab 4.3.0). Ausnutzbar sind sie nur, wenn ein anderes Konto auf
+  30 Meldungen, 5 mittel, 25 niedrig; behoben ab 4.3.0). Ausnutzbar sind sie nur, wenn ein anderes Konto auf
   demselben Rechner die Sperrdateien verändern kann; die meisten betreffen Sperrarten, die hier gar nicht verwendet
   werden. pii-redact nutzt `filelock` nicht selbst; es kommt indirekt über `tldextract` und `huggingface-hub` mit,
   die nur `FileLock` und `SoftFileLock` verwenden. Mindestversion in `pyproject.toml` und `requirements.txt` auf
