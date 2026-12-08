@@ -1,5 +1,113 @@
 # Änderungen
 
+## 0.8.8 – 08.12.2026
+
+**Sicherheit**
+- **Kein Hängenbleiben mehr bei präparierten PDFs:** Stand im Inhalt einer Seite mit ausgeblendeten Ebenen eine
+  sehr lange Ziffernfolge, wuchs die Zeit zum Laden quadratisch – bei einer Million Ziffern rund eine Stunde. Das
+  Programm reagierte so lange nicht, und ein Ordnerlauf blieb an dieser Datei stehen, auch nach einem Neustart.
+  Jetzt ist das Zerlegen des Seiteninhalts auch dann in Bruchteilen einer Sekunde erledigt; erkannt wird dasselbe
+  wie bisher.
+- **Lange Blöcke mit Nummern:** Die Suche nach Nummern über eine Zeilengrenze hinweg (seit 0.8.2) brauchte bei
+  Absätzen aus sehr vielen Zeilen, die mit Ziffern beginnen und enden, quadratisch wachsende Zeit – 100 000 solche
+  Zeilen kosteten zusätzlich 16 Sekunden, 20 000 Zeilen mit Telefonnummern weitere 10 Sekunden. Jetzt wächst der
+  Aufwand nur noch mit der Länge des Textes; gefunden wird dasselbe wie bisher.
+- **Text von außen wird nie als HTML angezeigt:** Qt zeigt Text in Beschriftungen, Meldungen und Hinweistexten
+  (Tooltips) als HTML an, sobald er danach aussieht. So konnten Begründungen und Fehlermeldungen des KI-Servers,
+  Text aus dem Dokument (etwa im Hinweistext der Fundliste), Fehlermeldungen sowie Datei- und Ordnernamen und
+  Vermerke der Ordnerbearbeitung Formatierungen und Bilder einschleusen – unter Windows auch ein Bild auf einem
+  fremden Server, bei dessen Abruf sich Windows dort mit dem Konto des Nutzers anmeldet. Solcher Text erscheint
+  jetzt überall wörtlich.
+- **Vorgaben der IT nur aus geschützten Dateien:** `defaults.json` und zusätzliche Modelle unter
+  `C:\ProgramData\pii-redact` gelten nur noch, wenn sie SYSTEM, Administratoren oder TrustedInstaller gehören und
+  kein anderes Konto sie ändern darf. Unter Windows dürfen einfache Benutzer in ProgramData Ordner anlegen; auf
+  einem gemeinsam genutzten Rechner (Terminalserver) konnte so jeder Nutzer eigene „Vorgaben der IT“ für alle
+  anderen ablegen – mit gesperrten Einstellungen, einer Ausnahmeliste oder einem eigenen Server für die
+  KI-Nachprüfung. Ungeschützte Dateien werden jetzt übergangen; Startseite, Hinweisleiste, Programmprotokoll und
+  Kommandozeile (auch `--selftest`) nennen Datei und Grund. **Für die IT:** den Ordner immer anlegen und sperren,
+  auch ohne `defaults.json` – Befehle in der IT-Anleitung (`packaging/README.md`, „Zentrale Vorgaben“). Den Ordner
+  ProgramData fragt das Programm bei Windows ab statt aus der Umgebungsvariablen.
+- **Keine Prüfsummen der Originale mehr im Zielordner:** Protokoll und Arbeitsstand der Ordner-Bearbeitung
+  enthielten Prüfsummen (SHA-256) der Originale. Bei kurzen Textdateien ließen sich geschwärzte Namen, Daten oder
+  Orte damit erraten – durchprobieren, bis die Prüfsumme passt –, sobald der Zielordner weitergegeben wurde oder
+  andere ihn lesen konnten. Die Spalte „SHA-256 Original“ im Protokoll entfällt. Der Arbeitsstand prüft jetzt nur
+  noch das Textlayout (passen die gespeicherten Positionen noch?) und speichert Prüfsummen der Datei nur bei PDFs;
+  Text- und Markdown-Dateien gelten deshalb schon bei neuem Änderungsdatum als geändert. Ältere Arbeitsstände
+  werden übernommen und beim Öffnen einer Datei umgestellt.
+- **Arbeitsstand heißt jetzt „pii-redact-arbeitsstand (nicht weitergeben).json“:** Er enthält keine Texte, aber
+  Lage und Länge der geschwärzten Stellen. Weitergeben sollte man nur die bearbeiteten Dateien. Ein Arbeitsstand
+  unter dem alten Namen wird gelesen und beim nächsten Speichern ersetzt.
+- **Fortsetzen nur nach Rückfrage zum Quellordner:** Der Arbeitsstand liegt im Zielordner und kann von anderen
+  geändert worden sein. Zeigte er auf einen anderen Quellordner, durchsuchte das Programm diesen beim Fortsetzen
+  ohne Rückfrage und schrieb Dateinamen und Ergebnisse in den Zielordner; bei einem Netzwerkpfad meldete sich
+  Windows dort sogar mit dem Konto des Nutzers an. Jetzt fragt das Programm vor jedem Zugriff nach, wenn die
+  Ordner-Arbeit auf diesem Rechner nicht selbst begonnen oder bestätigt wurde oder der Quellordner abweicht. Die
+  Kommandozeile vergleicht den Quellordner im Arbeitsstand, bevor sie auf ihn zugreift.
+- **Gespeicherte Angaben nicht ungeprüft übernehmen:** Ob eine Datei per Texterkennung gelesen wird, entscheidet
+  bei automatischem Export (Kommandozeile, „Ungeprüfte trotzdem exportieren“) jetzt das geladene Dokument, nicht
+  nur der Arbeitsstand. Funde ohne Prüfsumme werden nicht übernommen, die Datei wird neu analysiert.
+- **Wichtig für die Ordner-Bearbeitung:** In den Zielordner sollten nur Personen schreiben dürfen, denen die
+  Prüfung anvertraut ist – wer dort schreiben darf, kann den Arbeitsstand ändern (Hilfe, Kapitel „Ordner
+  bearbeiten“).
+- **KI-Nachprüfung fragt bei einem anderen Server erneut:** Die Rückfrage vor dem Senden kam bisher einmal pro
+  Programmstart. Jetzt kommt sie erneut, wenn sich der Server seitdem geändert hat.
+- `filelock` 4.2.4 → 4.3.3: behebt die im Dezember 2026 gemeldeten Lücken in den Sperrdateien (Dependabot:
+  23 Meldungen, 4 mittel, 19 niedrig; behoben ab 4.3.0). Ausnutzbar sind sie nur, wenn ein anderes Konto auf
+  demselben Rechner die Sperrdateien verändern kann; die meisten betreffen Sperrarten, die hier gar nicht verwendet
+  werden. pii-redact nutzt `filelock` nicht selbst; es kommt indirekt über `tldextract` und `huggingface-hub` mit,
+  die nur `FileLock` und `SoftFileLock` verwenden. Mindestversion in `pyproject.toml` und `requirements.txt` auf
+  4.3.0 angehoben.
+
+**Ordner-Bearbeitung**
+- **Ergebnisse als ZIP weitergeben:** „Als ZIP …“ in der Arbeitsliste bzw. *Datei → Ergebnisse als ZIP speichern …*
+  packt die bereinigten Dateien mit Ordnerstruktur in ein ZIP – ohne Arbeitsstand, das Protokoll nur auf Wunsch
+  (voreingestellt aus). Ins ZIP kommen nur Dateien, die das Programm selbst exportiert hat und die im Zielordner
+  liegen; andere Dateien dort bleiben draußen. Sind alle Dateien bearbeitet, bietet das Programm das ZIP selbst an.
+
+**Einstellungen**
+- **Ungültige Werte in einer Einstellungsdatei werden übergangen und gemeldet:** Stand in einer von Hand
+  bearbeiteten `settings.json` oder in der `defaults.json` der IT ein Wert außerhalb des gültigen Bereichs,
+  übernahm ihn das Programm. Mit `"threshold": 45` (statt `0.45`) fand die Erkennung dann nichts mehr – „0 Funde“,
+  und die Kommandozeile exportierte die Datei ungeschwärzt mit Rückgabewert 0. `"analysis_mode": "gründlich"`
+  (statt `gruendlich`) lief ohne Meldung als „Schnell“, und ein Tippfehler in `entities` hieß: Diese Datenart
+  wird nicht gesucht. Solche Werte werden jetzt übergangen wie schon bisher Werte der falschen Art; es gilt die
+  Vorgabe der IT bzw. die Voreinstellung. Geprüft werden Schwelle (0 bis 1), Ersetzungsart, Analyse-Modus,
+  Datenarten (bei einer unbekannten gilt die ganze Liste nicht), Zoom und die Grenzwerte der KI-Nachprüfung.
+- **Der Fehler in der Datei fällt auf:** Die Kommandozeile nennt Schlüssel und Datei in der Fehlerausgabe
+  (auch bei `--selftest` – so lässt sich eine verteilte `defaults.json` prüfen), die Oberfläche schreibt sie ins
+  Programmprotokoll. Das gilt auch für Werte der falschen Art, die bisher stillschweigend übergangen wurden.
+
+**Kontrolle vor dem Speichern und nach dem Export**
+- **Text aus einem ganz geschwärzten Bereich wird nicht mehr an anderer Stelle gesucht:** Bei „Ganzen Bereich
+  schwärzen“ trägt das Programm den Text im Rahmen zeichengenau als Fund ein, damit er auch im Text-Export fehlt.
+  Die Kontrolle suchte diesen Text dann wie jeden Fundtext im übrigen Dokument – und schlug Stellen mit beiläufigen
+  Wörtern vor („Die“, „mit“, „2026“, „Name“) oder meldete sie nach dem Export als „an anderer Stelle noch lesbar“;
+  ohne Rückfrage (automatischer Export, Kommandozeile) blieb die Datei deshalb stehen. Beim Schwärzen eines
+  Bereichs ist aber die Stelle gemeint, nicht der Wortlaut. Solcher Text – in der Fundliste an der Datenart des
+  Bereichs zu erkennen, etwa „Unterschrift“ – wird jetzt nicht mehr anderswo gesucht. Die Stelle selbst wird
+  weiter geprüft.
+  Wer den Wortlaut meint, wählt wie bisher „Alle Vorkommen schwärzen als“ oder ändert beim eingetragenen Text die
+  Datenart (etwa auf „Person“); dann behandelt ihn die Kontrolle wie jeden anderen Fund. Hilfe: „Bereich
+  schwärzen“ und „Kontrolle vor dem Speichern“.
+- **Schneller bei großen Dokumenten:** Die Kontrolle vor dem Speichern und – nach dem Export – die Suche nach
+  weiteren Vorkommen gingen für jeden geschwärzten Text einmal durch das ganze Dokument. Bei 200 Seiten mit
+  1600 Funden dauerte das 16 und 8 Sekunden, bei noch größeren Dokumenten Minuten; vor dem Speichern reagierte
+  das Fenster so lange nicht. Jetzt wird der Text einmal in ein Wortverzeichnis zerlegt, und jeder geschwärzte
+  Text wird nur noch dort geprüft, wo ein Wort passend beginnt: 0,2 und 0,1 Sekunden, bei 1000 Seiten mit
+  8000 Funden je gut eine Sekunde. Gefunden wird dasselbe wie bisher – verglichen mit der bisherigen Suche in
+  900 Fällen über alle Beispieldateien. Ebenso beschleunigt: die Vorarbeit für Namen in Großbuchstaben.
+- **Kontrolle nach dem Export erkennt Ligaturen:** Stand ein geschwärzter Name an anderer Stelle mit einer
+  Ligatur im PDF – „ff“, „fi“ oder „fl“ als ein Zeichen, typisch für Dokumente aus LaTeX („Hoﬀmann“) –, meldete
+  die Kontrolle nach dem Export ihn nicht als „an anderer Stelle noch lesbar“. Die Kontrolle vor dem Speichern
+  fand solche Stellen schon bisher.
+
+**Intern**
+- Typprüfung mit mypy für den Kern des Programms (`src/pii_redact/core`): jede Funktion mit vollständigen
+  Typangaben, Prüfung in der CI neben ruff. Ohne geändertes Verhalten; an drei Stellen, die vorher mit einem
+  unklaren Fehler abgebrochen wären, steht jetzt eine ausdrückliche Prüfung.
+- `tools/ergebnis_vergleich.py`: `--behalten` legt den Ordner an, statt nach beiden Aufnahmen abzubrechen.
+- CI: GitHub Actions aktualisiert (`actions/checkout` 7, `actions/setup-python` 7, `actions/cache` 6).
+
 ## 0.8.7 – 11.11.2026
 
 **Kontrolle nach dem PDF-Export**

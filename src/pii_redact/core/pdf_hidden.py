@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 import pymupdf as fitz
@@ -223,7 +224,11 @@ class _Unsupported(Exception):
     """Aufbau, den das Entfernen nicht sicher beherrscht → Ebenen einblenden."""
 
 
-_NUMBER = re.compile(rb"[+-]?(?:\d+\.?\d*|\.\d+)\Z")
+# Possessive Quantoren (``++``, ``?+``, ``*+``): Das Muster gibt einmal Erkanntes nicht wieder her. Mit ``\d+\.?\d*``
+# probierte die Suche bei einer langen Ziffernfolge ohne Abschluss („111…1x“) jede Aufteilung der Ziffern auf
+# ``\d+`` und ``\d*`` durch – quadratischer Aufwand, bei einer Million Ziffern rund eine Stunde. Erkannt werden
+# dieselben Zahlen wie vorher (Test).
+_NUMBER = re.compile(rb"[+-]?(?:\d++\.?+\d*+|\.\d++)\Z")
 _WS = b"\x00\t\n\x0c\r "
 _DELIMS = b"()<>[]{}/%"
 _INLINE_IMAGE_END = re.compile(rb"[\x00\t\n\x0c\r ]EI(?=[\x00\t\n\x0c\r ]|\Z)")
@@ -401,7 +406,7 @@ def _name(token: bytes) -> str:
 # der PDF-Syntax (Kommentar, Zeichenkette, Hex-Zeichenkette, Feld, Wörterbuch, Name, eingebettetes Bild); auf
 # mehrere Funktionen verteilt wäre die Abfolge der Regeln schwerer zu überblicken als an einer Stelle. Deshalb
 # bewusst von der Komplexitätsgrenze ausgenommen (Entscheidung zum Refactoring, 10.11.2026).
-def _instructions(data: bytes):  # noqa: C901
+def _instructions(data: bytes) -> Iterator[tuple[list[bytes], bytes]]:  # noqa: C901
     """Inhaltsstrom in Anweisungen zerlegen: (Operanden, Operator). Zusammengesetzte Operanden (Zeichenkette,
     Feld, Wörterbuch) bleiben je ein Stück; ein eingebettetes Bild (``BI … EI``) ist eine Anweisung ``BI``."""
     operands: list[bytes] = []

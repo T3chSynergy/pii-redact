@@ -28,7 +28,7 @@ dependencies = [
     # Sicherheits-Untergrenzen für indirekte Abhängigkeiten (gebaut wird mit packaging/requirements-lock.txt):
     "pillow>=13.0.0",          # über rapidocr; 8 Lücken in 12.x (Okt. 2026)
     "certifi>=2026.10.19",     # über requests/httpx; kompromittierte Zertifizierungsstelle (emSign)
-    "filelock>=4.2.1",         # über huggingface-hub/tldextract; 3 Lücken in den Sperrdateien (Okt. 2026)
+    "filelock>=4.3.0",         # über huggingface-hub/tldextract; Lücken in den Sperrdateien (Okt. + Dez. 2026)
 ]
 
 [project.optional-dependencies]
@@ -53,8 +53,8 @@ pii_redact = ["resources/*"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 
-# Stilprüfung (in der CI: `ruff check src tests tools samples`). Bewusst nur Regeln, die sich ohne Umbau einhalten
-# lassen; Komplexitätsregeln (C90, PLR) und Typprüfung gehören zu einem eigenen Refactoring.
+# Stilprüfung (in der CI: `ruff check src tests tools samples`). Nicht eingeschaltet: Regeln zu Parameterzahl und
+# Funktionslänge (PLR). Die Typprüfung steht weiter unten ([tool.mypy]).
 [tool.ruff]
 line-length = 120
 target-version = "py312"
@@ -87,3 +87,25 @@ max-complexity = 12
 [tool.ruff.lint.flake8-bugbear]
 # Qt-Schreibweise für Modellklassen: `parent=QModelIndex()` – der Wert ist unveränderlich
 extend-immutable-calls = ["PySide6.QtCore.QModelIndex"]
+
+[tool.mypy]
+# Typprüfung für den Kern (Erkennung, Laden, Schwärzen, Kontrolle) – dort hängt die Sicherheit des Ergebnisses.
+# Oberfläche und Hilfsskripte sind bewusst nicht dabei (PySide6 ist dynamisch, der Nutzen dort gering).
+# Aufruf ohne Argumente: `mypy`.
+files = ["src/pii_redact/core"]
+python_version = "3.12"
+check_untyped_defs = true
+disallow_untyped_defs = true        # jede Funktion im Kern nennt ihre Typen
+disallow_incomplete_defs = true
+warn_unused_ignores = true          # eine Ausnahme, die nicht mehr nötig ist, fällt auf
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# PyMuPDF bringt Typangaben mit, sie sind aber lückenhaft (ein Dokument gilt nicht als Folge von Seiten, die
+# Konstanten PDF_REDACT_* fehlen). Geprüft wird deshalb der eigene Umgang mit den Werten, nicht die Aufrufe selbst.
+module = ["pymupdf.*"]
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+module = ["onnxruntime.*"]          # ohne Typangaben
+ignore_missing_imports = true

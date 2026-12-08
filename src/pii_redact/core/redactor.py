@@ -7,15 +7,19 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pymupdf as fitz  # PyMuPDF
 
-from .analyzer import word_pattern
+from .analyzer import WordIndex, word_pattern
 from .entities import info
 from .hyphenation import join_hyphenated
 from .loaders import LoadedDocument, strip_pdf_extras
 from .models import Finding, ReplaceMode, Settings
 from .pdf_hidden import has_layers, has_outside_content
+
+if TYPE_CHECKING:  # nur für die Typprüfung – die Texterkennung wird erst bei Bedarf importiert
+    from .ocr import OcrWord
 
 BLACK_CHAR = "█"
 
@@ -36,7 +40,7 @@ class RedactedText:
     text: str
     segments: list[Segment] = field(default_factory=list)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self._orig_starts = [s.orig_start for s in self.segments]
         self._red_starts = [s.red_start for s in self.segments]
 
@@ -186,8 +190,9 @@ def _compute_rects(doc: LoadedDocument, start: int, end: int) -> list[tuple[int,
     groups: dict[tuple[int, int], fitz.Rect] = {}
     chars: dict[tuple[int, int], list[fitz.Rect]] = {}
     ocr_groups: set[tuple[int, int]] = set()
-    for i in range(max(start, 0), min(end, len(doc.char_boxes))):
-        box = doc.char_boxes[i]
+    boxes = doc.char_boxes or []
+    for i in range(max(start, 0), min(end, len(boxes))):
+        box = boxes[i]
         if box is None:
             continue
         r = fitz.Rect(box.rect)
@@ -255,7 +260,7 @@ def _add_bars(pdf: fitz.Document, plan: list) -> dict[int, list[fitz.Rect]]:
     """Schwärzungsbalken (mit Beschriftung) als Schwärzungs-Annotationen anlegen. Rückgabe: Rechtecke je Seite."""
     pages: dict[int, list[fitz.Rect]] = {}
     for page_no, rect, label, _ids in plan:
-        kwargs = {"fill": (0, 0, 0)}
+        kwargs: dict[str, Any] = {"fill": (0, 0, 0)}
         if label:
             fs = label_fontsize(rect, label)
             if fs:
@@ -267,6 +272,7 @@ def _add_bars(pdf: fitz.Document, plan: list) -> dict[int, list[fitz.Rect]]:
 
 
 def area_rect(f: Finding) -> tuple[int, fitz.Rect]:
+    assert f.area is not None, "nur für frei gezogene Bereiche"
     page, x0, y0, x1, y1 = f.area
     return int(page), fitz.Rect(x0, y0, x1, y1)
 
@@ -486,7 +492,7 @@ def _text_without_labels(page: fitz.Page, entries: list) -> str:
     return "".join(out)
 
 
-def _ocr_text_without_labels(word, entries: list) -> str:
+def _ocr_text_without_labels(word: OcrWord, entries: list) -> str:
     """Text eines erneut gelesenen Wortes ohne die Beschriftung eines Balkens, den es berührt – die
     Texterkennung liest auch die Beschriftungen, mitunter zusammen mit dem Wort daneben („geb.[DATUM]“)."""
     text = word.text
@@ -612,22 +618,23 @@ def _squash(text: str) -> str:
 def _other_occurrences(findings: list[Finding], page_texts: list[str], other: list[str],
                        reported: set[str]) -> list[str]:
     """Texte aktiver Funde, die im Ergebnis noch vorkommen – auf den Seiten öfter, als sie bewusst abgewählt
-    wurden, oder in Kommentaren, Formularfeldern, Lesezeichen und Metadaten."""
+    wurden, oder in Kommentaren, Formularfeldern, Lesezeichen und Metadaten. Text, der nur beim Schwärzen eines
+    ganzen Bereichs mit erfasst wurde (``Finding.area_text``), wird nicht gesucht – wie bei der Kontrolle vor dem
+    Speichern; ob an seiner Stelle noch etwas steht, prüft ``_unredacted_spots``."""
     kept: dict[str, int] = {}
     for f in findings:
         if not f.active and f.area is None:
             key = _squash(join_hyphenated(f.text))
             kept[key] = kept.get(key, 0) + 1
-    pages = [join_hyphenated(t) for t in page_texts]
+    search = _PageSearch(page_texts)
     rest = _squash("".join(other))
     out = []
     for f in findings:
-        if not f.active or f.area is not None or f.text in reported:
+        if not f.active or f.area is not None or f.area_text or f.text in reported:
             continue
-        pattern = word_pattern(f.text)
-        if pattern is None:
+        hits = search.hits(f.text)
+        if hits is None:
             continue
-        hits = [pno for pno, text in enumerate(pages) for _ in pattern.finditer(text)]
         key = _squash(join_hyphenated(f.text))
         where = []
         if len(hits) > kept.get(key, 0):
@@ -638,6 +645,46 @@ def _other_occurrences(findings: list[Finding], page_texts: list[str], other: li
             reported.add(f.text)
             out.append(f"{f.text} – an anderer Stelle noch lesbar ({', '.join(where)})")
     return out
+
+
+#: Ligaturen, die im Ergebnis als ein Zeichen stehen können („Hoﬀmann“, typisch für PDFs aus LaTeX). Beim Laden
+#: löst MuPDF sie in Buchstaben auf – die Fundtexte lauten also „Hoffmann“; für die Suche im Ergebnis ebenso.
+_LIGATURES = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
+                            "\ufb05": "st", "\ufb06": "st"})
+
+
+class _PageSearch:
+    """Sucht Fundtexte in den Seitentexten des Ergebnisses – jeden Fundtext nur einmal und über ein
+    Wortverzeichnis (``WordIndex``) statt je Fund einmal durch alle Seiten."""
+
+    #: Trennt die Seiten im gemeinsamen Suchtext. Kein Leerraum und kein Zeichen, das in einem Fundtext vorkommt –
+    #: kein Treffer reicht darüber, und an der Grenze steht wie am Seitenanfang und -ende kein Buchstabe.
+    SEPARATOR = "\x00"
+
+    def __init__(self, page_texts: list[str]) -> None:
+        self.pages = [join_hyphenated(t.translate(_LIGATURES)) for t in page_texts]
+        self.starts: list[int] = []
+        pos = 0
+        for text in self.pages:
+            self.starts.append(pos)
+            pos += len(text) + len(self.SEPARATOR)
+        self.index = WordIndex(self.SEPARATOR.join(self.pages))
+        self._hits: dict[str, list[int] | None] = {}
+
+    def hits(self, term: str) -> list[int] | None:
+        """Seiten, auf denen der Text als eigenes Wort bzw. eigene Zahl steht – je Vorkommen einmal genannt.
+        None bei Texten unter drei Zeichen (werden nicht gesucht)."""
+        if term not in self._hits:
+            self._hits[term] = self._search(term)
+        return self._hits[term]
+
+    def _search(self, term: str) -> list[int] | None:
+        pattern = word_pattern(term)
+        if pattern is None:
+            return None
+        if self.SEPARATOR in term:      # kommt praktisch nicht vor – dann Seite für Seite wie früher
+            return [pno for pno, text in enumerate(self.pages) for _ in pattern.finditer(text)]
+        return [bisect.bisect_right(self.starts, m.start()) - 1 for m in self.index.finditer(term)]
 
 
 def save_redacted_pdf(doc: LoadedDocument, findings: list[Finding], settings: Settings, target: Path) -> list[str]:

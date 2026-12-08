@@ -4,7 +4,7 @@ Lokaler Desktop-Client (Python 3.14, PySide6), der PDF/TXT/Markdown auf personen
 schwärzt – offline, nur Deutsch. Überblick und Bedienung: `README.md`, Änderungen: `CHANGELOG.md`,
 IT-Anleitung: `packaging/README.md`.
 
-**Stand:** v0.8.7 (drei Fehlalarme der Kontrolle nach dem PDF-Export behoben – Bruchstücke und Wortlaut von Balkenbeschriftungen, Rahmen über den Seitenrand; Refactoring abgeschlossen: zu große Funktionen zerlegt, Vergleichswerkzeug `tools/ergebnis_vergleich.py`, ruff C901 mit Grenze 12); davor v0.8.6 (Kontrolle vor dem Speichern schlägt auch den Nachnamen allein vor; KI-Anfrage folgt keinen
+**Stand:** v0.8.8 (Sicherheitsprüfung: Text von außen nie als HTML, Vorgaben/Modelle der IT nur aus geschützten Dateien, Arbeitsstand ohne erratbare Prüfsummen und Quellordner erst nach Rückfrage, keine quadratischen Laufzeiten bei präparierten PDFs/Nummernblöcken; Ergebnisse als ZIP; ungültige Einstellungen übergangen und gemeldet; Text aus ganz geschwärztem Bereich nicht anderswo gesucht; Wortverzeichnis für die Kontrolle, Ligaturen; mypy für den Kern; filelock 4.3.3, GitHub Actions aktualisiert); davor v0.8.7 (drei Fehlalarme der Kontrolle nach dem PDF-Export behoben – Bruchstücke und Wortlaut von Balkenbeschriftungen, Rahmen über den Seitenrand; Refactoring abgeschlossen: zu große Funktionen zerlegt, Vergleichswerkzeug `tools/ergebnis_vergleich.py`, ruff C901 mit Grenze 12); v0.8.6 (Kontrolle vor dem Speichern schlägt auch den Nachnamen allein vor; KI-Anfrage folgt keinen
 Weiterleitungen; Text-Export/Einstellungen über `.tmp`, Fehlermeldung beim Text-Export; neue Funde in der Fundliste
 ausgewählt; strengere ruff-Regeln; 61 neue Oberflächentests, 89 % Abdeckung); v0.8.5 (Kontrolle je geschwärzter Stelle und vor dem Speichern mit Vorschlägen in der Fundliste, ohne
 Rückfrage wird zurückgehalten; Namen/Orte in Großbuchstaben, geschützte Leerzeichen, Stern-Datum, Postfach;
@@ -16,7 +16,7 @@ Nummern über zwei Zeilen werden vollständig geschwärzt – Anwendermeldung); 
 README mit Download der fertigen Version zuerst); v0.8.0 (Barrierefreiheit, Kommandozeile ohne Klartext/`--ueberschreiben`,
 Testtexte + Erkennungsquote, Refactoring PDF-Laden; davor 0.7.2: Office-Hinweis, CI mit automatischem Release-Build;
 0.7.1: Refactoring Hauptfenster, `.tmp`-Export, 0.7.0: Python 3.14, 0.6.0: ZIP statt MSI, 0.5.0: KI-Nachprüfung +
-Modellvergleich), Lizenz AGPL-3.0-or-later. 289 Tests (Stand 11.11.2026; 0.8.7: Klicktest des Nutzers unter Windows auf `dev` einschließlich #85, dabei der Fehlalarm aus #82 bestätigt behoben; PR #67–#74 für 0.8.6 nur in der CI geprüft, kein eigener Windows-Klicktest des Nutzers vor dem Release; Release-Builds 0.8.4 und 0.8.5 in der CI erfolgreich). `run.bat` und `build.bat` auf Windows mit
+Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 08.12.2026; 0.8.8: #89–#101 in der CI geprüft – Windows-Tests, Build in #100/#101 –, Windows-Klicktest des Nutzers stand bei der Release-Vorbereitung aus; 0.8.7: Klicktest des Nutzers unter Windows auf `dev` einschließlich #85, dabei der Fehlalarm aus #82 bestätigt behoben; PR #67–#74 für 0.8.6 nur in der CI geprüft, kein eigener Windows-Klicktest des Nutzers vor dem Release; Release-Builds 0.8.4 und 0.8.5 in der CI erfolgreich). `run.bat` und `build.bat` auf Windows mit
 3.14 erfolgreich getestet (26.10.2026, Stand 0.8.3: Klicktest, Selbsttest, ETW-Aufzeichnung ohne Modell-Ereignisse). v0.3.0 läuft auf dem Test-PC.
 
 ## Arbeitsweise
@@ -75,9 +75,28 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 289 Tests (Stand 11.11.2026; 0.8.7: 
   Original; PDFs seitenweise bis `llm_max_chars` (24 000). Nur wörtlich belegte Zitate → nicht aktivierte Funde
   `source="ki"` (Datenart `CONTEXT` „Kontext (indirekt)“). Zweiteilige **Prüfkennung** erkennt gekürzte
   Anfragen; *Verbindung testen* mit Anfrage in voller Länge. Code `core/llm_review.py`, `ui/ki_panel.py`,
-  Strg+K, Rückfrage einmal pro Programmstart. Einstellungen `llm_*`, Schlüssel bevorzugt `PII_REDACT_LLM_KEY`;
+  Strg+K, Rückfrage einmal pro Programmstart und erneut bei anderem Server (`_ki_confirmed_host`). Einstellungen `llm_*`, Schlüssel bevorzugt `PII_REDACT_LLM_KEY`;
   Vorgabe per `defaults.json` + `locked` (Vorlage `deploy/defaults.ki.example.json`). Arbeitsstand ohne
   KI-Begründungen, Protokollspalte „KI-Prüfung“. IT-Doku dazu technikneutral (OpenAI-kompatibel).
+- **API-Schlüssel der KI-Nachprüfung im Windows-Anmeldespeicher: vorerst nicht** (Entscheidung des Nutzers
+  11.11.2026). Grund: Der Anmeldespeicher gehört zum einzelnen Benutzerkonto und lässt sich von der IT nicht zentral
+  einstellen. Wird das Programm auf viele Geräte verteilt und nutzen alle denselben LLM-Endpunkt, muss der Zugang
+  zentral vorgegeben werden können (`defaults.json` + `locked`, `PII_REDACT_LLM_KEY`) – sonst ergibt es keinen Sinn.
+  Der Anmeldespeicher wäre nur etwas für Einzelanwender mit eigenem Modell und eigenem Endpunkt. **Idee für später,
+  erst wenn dieser Bedarf erkennbar ist** – nicht von sich aus wieder vorschlagen.
+- **Arbeitsstand bleibt im Zielordner** (Entscheidung des Nutzers 22.11.2026, Sicherheitsprüfung): Er soll auch auf
+  Netzlaufwerken und von mehreren Personen weitergeführt werden können. Preis, bewusst getragen und dokumentiert
+  (Hilfe Kap. 6, README, `SECURITY.md` „Bewusst getragene Grenzen“): Wer in den Zielordner schreiben darf, gilt als
+  vertrauenswürdig – er könnte gespeicherte Funde ändern, bevor ungeprüfte Dateien automatisch exportiert werden.
+  **Nicht** gebaut: neu analysieren vor jedem automatischen Export, Signatur des Arbeitsstands (ein Schlüssel je
+  Person verhindert die Zusammenarbeit). Gebaut (Schritt 4): keine erratbaren Prüfsummen, Rückfrage zum Quellordner,
+  Texterkennung aus dem geladenen Dokument, ohne Prüfsumme keine Übernahme, Dateiname „(nicht weitergeben)“.
+  Spalte „SHA-256 Original“ im Protokoll entfällt (Entscheidung des Nutzers). **ZIP der Ergebnisse** (Schritt 5,
+  Vorschlag des Nutzers): `Workspace.result_files`/`pack_results` – nur laut Arbeitsstand exportierte Dateien, die
+  wie ein Ergebnis heißen (`is_result`) und nach `resolve()` im Zielordner liegen (sonst ließen sich über
+  `exported_as` oder Verknüpfungen fremde Dateien ins ZIP schmuggeln); Protokoll nur mit Häkchen (aus), ZIP nicht
+  im Zielordner. Oberfläche: Knopf „Als ZIP …“, *Datei → Ergebnisse als ZIP speichern …*, Angebot in der
+  Abschlussmeldung (`_offer_zip_when_done`), Rückfrage `_ask_zip` (in Tests ersetzen). Kommandozeile: noch nicht.
 - **Modellvergleich** `tools/ki_vergleich.py`/`.bat`: sechs erfundene Testfälle `tools/ki_testfaelle.json`;
   Bericht `ki_vergleich_<Datum>.md` (gitignored). Modellwahl ist Sache der IT.
 - **PDF:** echte Schwärzung (PyMuPDF `apply_redactions` inkl. Bildpixel + `scrub`), Bereinigung (Kommentare,
@@ -117,6 +136,12 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 289 Tests (Stand 11.11.2026; 0.8.7: 
     2026.10.19. Pillow nur über rapidocr; `ocr.py` übergibt ein ndarray, Pillows Datei-Decoder laufen nie.
   - 26.10.2026: Sicherheitsupdate filelock 4.0.3 → 4.2.4 (3 CVEs, Fix ab 4.2.1); nur indirekt über
     tldextract/huggingface-hub, im Programm nicht direkt genutzt.
+  - 08.12.2026: Sicherheitsupdate filelock 4.2.4 → 4.3.3 (23 Dependabot-Meldungen, 4 mittel/19 niedrig, pip-audit
+    kennt 30; Fix ab 4.3.0). 4.3 baut die Interna um (private Module umbenannt), öffentliche Schnittstelle und
+    Signaturen gleich. tldextract nutzt nur `FileLock`, huggingface-hub `FileLock`/`SoftFileLock`/`Timeout`.
+  - **Sicherheitsmeldungen aus der Cloud lesen:** Dependabot geht (`gh api repos/T3chSynergy/pii-redact/dependabot/alerts`),
+    CodeQL-Funde nicht (403 „Resource not accessible by integration“ – der Claude-App fehlt das Recht), Secret
+    Scanning sperrt der Proxy. CodeQL und Secret Scanning daher nur in der Weboberfläche (Security).
   - **Bei jedem Sicherheitsupdate auch die Untergrenze in `pyproject.toml` und `requirements.txt` anheben**
     (Abschnitt „Sicherheits-Untergrenzen“). Grund: Dependabot liest den Abhängigkeitsgraphen in zwei Durchläufen –
     `/packaging` (nur bei Änderung der Lock-Datei) und `/` (nur bei Änderung von pyproject.toml/requirements*.txt
@@ -124,7 +149,7 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 289 Tests (Stand 11.11.2026; 0.8.7: 
     Stand und erzeugt weiter Meldungen (so geschehen nach 0.8.1: 10 falsche Alarme zu pillow/certifi). Zusätzlicher
     Nutzen: `setup.bat` installiert nach `pyproject.toml`, nicht nach der Lock-Datei. Prüfen: SBOM
     `gh api repos/T3chSynergy/pii-redact/dependency-graph/sbom` (je Paket nur noch eine Version).
-  - Stand 26.10.2026: keine bekannten Lücken. Gebündeltes Update erledigt (kleine Updates, spaCy 3.8.17/thinc
+  - Stand 08.12.2026: keine bekannten Lücken (pip-audit). Gebündeltes Update vom 26.10.2026 erledigt (kleine Updates, spaCy 3.8.17/thinc
     8.3.14, Presidio 2.2.365, onnxruntime 1.31, tokenizers 0.23.3, pydantic 2.14.1, omegaconf 2.4.0, PySide6 6.11.3,
     opencv 4.14; Funde aller Beispieldateien unverändert). Später einzeln: PyMuPDF 2, PySide6 6.12, rapidocr 3.10,
     huggingface-hub 2. Nicht möglich: numpy 2.5 und preshed ≥ 3.0.14 (Presidio 2.2.365
@@ -152,7 +177,7 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 289 Tests (Stand 11.11.2026; 0.8.7: 
   das Modell fehlt > 0), Aufruffehler = 1, `--einstellungen`, `--version`. Tests: `tests/test_cli.py`.
 - **CI (GitHub Actions, `.github/workflows/tests.yml`):** bei jedem PR und Push auf `dev`/`main`. Job „Tests“
   auf `windows-latest`, Python 3.14, Pakete aus der Lock-Datei, Transformer-Modell vom neuesten Release
-  (`gh release download`, Prüfsummen aus `packaging/modell.sha256`, zwischengespeichert), `ruff check` (Regeln in `pyproject.toml`: F, E, W, I, B, UP, SIM bei 120 Zeichen, C901 mit höchstens 12 Verzweigungspfaden je Funktion; ruff in der CI auf `0.17.x` festgelegt; mypy später und getrennt),
+  (`gh release download`, Prüfsummen aus `packaging/modell.sha256`, zwischengespeichert; in der Cloud geht `gh release download` nicht – GraphQL gesperrt –, dort Asset-ID per `gh api …/releases/tags/<tag>` und `gh api -H "Accept: application/octet-stream" …/releases/assets/<id>`), `ruff check` (Regeln in `pyproject.toml`: F, E, W, I, B, UP, SIM bei 120 Zeichen, C901 mit höchstens 12 Verzweigungspfaden je Funktion; ruff in der CI auf `0.17.x` festgelegt), `mypy` für den Kern (`[tool.mypy]`: jede Funktion in `src/pii_redact/core` mit vollständigen Typangaben, mypy in der CI auf `2.4.x` festgelegt),
   `pytest`. Actions per Commit-SHA mit Versionskommentar; `.github/dependabot.yml` (nur `github-actions`, monatlich,
   PRs gegen `dev`; wirkt aus `main`) – beim Aktualisieren SHA und Kommentar zusammen ändern. Job „Sicherheitslücken“: `pip-audit` gegen die Lock-Datei (Ubuntu).
   `branch-guard.yml`: PR gegen `main` nur von `dev` (sonst rot). `build.yml`: `build.bat` auf Windows
@@ -184,6 +209,12 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
     und entfernt zwischen `/OC … BDC` und `EMC` sowie bei XObjects mit `/OC` nur die zeichnenden Anweisungen;
     danach `OCProperties` löschen (wirkt erst nach `tobytes` + Öffnen). Prüfung: `_snapshot` (Zeichenschritte +
     Seitenbild) muss gleich dem Stand vorher sein.
+    Zahlenmuster `_NUMBER` mit possessiven Quantoren (`\d++\.?+\d*+`, seit 22.11.2026, Sicherheitsprüfung): Das
+    frühere `\d+\.?\d*` brauchte bei einer langen Ziffernfolge ohne Abschluss („111…1x“) quadratisch lange –
+    80 000 Ziffern 24 s, eine Million rund eine Stunde; das Programm hing beim Laden. Gleichheit geprüft für alle
+    Wörter bis Länge 7 (Test) und mit 40 000 zufälligen Inhaltsströmen plus Beispiel-PDFs (alt gegen neu gleich).
+    **Lehre:** Muster auf Eingaben ohne Längengrenze nie mit zwei aufeinanderfolgenden Quantoren über dieselbe
+    Zeichenklasse – possessiv (`++`, `*+`, ab Python 3.11) oder so, dass nur ein Weg passt.
   - Rückfall, wenn die Prüfung scheitert: einblenden (Ebenen sichtbar bzw. CropBox = MediaBox per `xref_set_key`;
     `set_cropbox` scheitert bei versetztem Nullpunkt) + kritischer Hinweis `layers_shown`/`cropped`/`outside_left`.
     OCMD (zusammengesetzte Sichtbarkeit) geht immer in den Rückfall – MuPDF wertet sie anders aus als die Norm.
@@ -212,8 +243,15 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
   die den Balken berühren. Ohne `doc` unverändert. **Lehre:** Die Gegenprobe zu den Bruchstücken hatte nur die
   Meldungen aus (2) ausgewertet – bei solchen Versuchen immer alle Meldungen der Kontrolle gegen den Stand ohne
   Rahmen vergleichen und den Ablauf der Oberfläche nachstellen (`session.add_area` mit dem Text im Rahmen).
-  Bleibt (gewollt, Folge von (3)): Der zeichengenaue Text im Rahmen („Die“, „2026“) wird wie jeder Fundtext
-  anderswo gesucht – in der Oberfläche als Vorschlag der Kontrolle vor dem Speichern.
+  **Text aus einem ganz geschwärzten Bereich** (seit 11.11.2026, auf Wunsch des Nutzers): Bei „Ganzen
+  Bereich schwärzen“ wird der Text im Rahmen zeichengenau zum Textfund mit der Datenart des Bereichs
+  (`Finding.area_text`: kein Bereich, aber Datenart mit `area=True`; solche Datenarten bieten die Menüs für
+  Textfunde sonst nicht an). Gemeint ist die Stelle, nicht der Wortlaut – `further_occurrences` und (3) suchen
+  diese Texte deshalb nicht anderswo; (2) prüft die Stelle weiter. Ändert der Nutzer die Datenart (etwa auf
+  „Person“), ist es ein Textfund wie jeder andere. Messung mit 454 zufälligen Rahmen über Text in fünf
+  Beispiel-PDFs: vorher 10 mit Vorschlägen („Name“, „mich“, „2026“, „der“) und ebenso vielen Meldungen nach dem
+  Export, jetzt 0. Preis: Steht im Rahmen ein Name, der anderswo unerkannt blieb, schlägt die Kontrolle ihn nicht
+  mehr vor – dafür gibt es „Alle Vorkommen schwärzen als“ (Hilfe `#bereich`).
   **Rahmen über den Seitenrand** (seit 11.11.2026): `_PageWidget.mouseReleaseEvent` schneidet den Rahmen auf die
   Seite zu; sonst stand die Beschriftung teils außerhalb des Blattes (Meldung „Inhalt außerhalb“ und Reste nach (2)).
   Bereiche aus älteren Arbeitsständen werden nicht nachträglich beschnitten.
@@ -232,6 +270,25 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
   `_NOUN_MARKERS` („im Winter“, „der Fuchs“), klein nur in Dateinamen/Kennungen. Messung über 16 Beispieldateien:
   Gründlich 0 zusätzliche Vorschläge (ohne die Artikel-Regel 3 Fehlalarme in den Texten mit doppeldeutigen
   Namen), Schnell 2 (beide richtig: „Koch und Bauer“ in `schwierig.txt`). Vornamen allein werden nicht gesucht.
+- **Wortverzeichnis für die Suche nach Fundtexten** (`analyzer.WordIndex`, seit 11.11.2026): `further_occurrences`
+  und Kontrolle (3) suchten je Fundtext mit `word_pattern(…).finditer` im ganzen Text – Aufwand Funde × Textlänge
+  (200 Seiten, 1600 Funde: 16 s vor dem Speichern im Fenster-Thread, 8 s nach dem Export; 1000 Seiten: Minuten).
+  Ein Treffer des Musters beginnt immer an einem Wortanfang (`(?<![^\W\d_])`) bzw. am Anfang einer Ziffernfolge.
+  Das Verzeichnis (Wort → Stellen, Schlüssel `_fold`, „beginnt mit“ per Binärsuche) liefert diese Stellen; dort wird
+  dasselbe Muster mit `pattern.match(text, pos)` angesetzt – Treffer, Reihenfolge und „keine Überschneidung“ wie bei
+  `finditer`. Messung: 0,2 s / 0,1 s bei 200 Seiten, je gut 1 s bei 1000 Seiten (8000 Funde). Alt gegen neu gleich in
+  902 Fällen (alle Beispieldateien mit Zufallsfunden und zwei große Dokumente: 1132 Vorschläge, 5922 Meldungen),
+  Ergebnisvergleich gegen `dev` ohne Abweichung.
+  **Heikel ist die Groß-/Kleinschreibung:** Der Schlüssel muss gröber vergleichen als `re.IGNORECASE` (I/i/ı/İ,
+  ß/ẞ, s/ſ), sonst findet das Verzeichnis eine Stelle nicht, die das Muster trifft. `_fold` = je Zeichen die
+  einfache Kleinform, davon die Großform; `tests/test_wordindex.py` prüft das für alle Unicode-Zeichen und gegen
+  die Tabelle `re._casefix._EXTRA_CASES` – nach Python-Updates beachten. Der alte Weg (ganzer Text) bleibt für
+  Fundtexte, die weder mit einem Buchstaben noch mit einer Dezimalziffer beginnen („+49“ – das Muster hat dann vorn
+  keine Wortgrenze), und für das griechische Iota (gleicht U+0345, das kein Buchstabe ist; `_IOTA`).
+  Kontrolle (3): `redactor._PageSearch` – ein Verzeichnis über alle Seiten, getrennt durch `\x00` (kein Treffer
+  reicht über eine Seitengrenze), je Fundtext nur eine Suche; Ligaturen im Ergebnis („Hoﬀmann“) werden wie beim
+  Laden aufgelöst (`_LIGATURES` – sonst blieb ein zweites Vorkommen mit Ligatur in (3) unbemerkt). `_upper_case`: Binärsuche (`_overlaps`) statt je
+  Zeile alle Großwörter durchzugehen (200 Seiten: 3,6 s → 0,06 s).
 - **Schwärzung in drei Durchgängen** (`redact_pdf`, seit 10.11.2026): MuPDF entfernt jedes Zeichen, dessen Rahmen
   (ohne ca. 10 % oben/unten, gemessen mit 1.28.2) das Rechteck überlappt; die Rahmen reichen über Ober-/Unterlänge
   und ragen bei engem Zeilenabstand in die Nachbarzeilen. Deshalb: (1) Text mit schmalem Band entfernen
@@ -239,6 +296,14 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
   senkrechter Text – je Zeichen ein Band; OCR-Stellen volle Höhe), (2) frei gezogene Bereiche wie bisher inkl.
   Vektorgrafik, (3) Balken/Beschriftung in voller Höhe mit `text=PDF_REDACT_TEXT_NONE` und Bildpunkt-Entfernung.
   Vorschau und `pdf_redaction_plan` unverändert. Nach PyMuPDF-Updates: `test_tight_line_spacing_…` beachten.
+  **Grenze** (Gegenprobe 11.11.2026, 360 Zufalls-PDFs; kein Zeichen eines Fundes blieb stehen): Bei gleicher
+  Schriftgröße trifft die Schwärzung die Nachbarzeilen erst unter etwa 0,75 × Schriftgröße Zeilenabstand (dann
+  liegt ihr Text ohnehin unter dem Balken). Bei **gemischten Größen mit knappem Abstand** (kleine Zeile dicht über
+  einer großen, Abstand unter der großen Schriftgröße) gibt es zwei Restfälle: Aus der großen Nachbarzeile
+  verschwinden still Zeichen (2 von 60 Zufallsdokumenten), oder die Kontrolle meldet „an der geschwärzten Stelle
+  noch vorhanden“, obwohl der Fund weg ist – unter dem Balken liegt Text der Nachbarzeile. Ab Zeilenabstand =
+  Schriftgröße trat beides nicht auf (120 Dokumente). Bewusst nicht geändert (Entscheidung 11.11.2026); falls es in
+  echten Dokumenten auffällt: nach dem Schwärzen die Zeichen außerhalb der Balken mit dem Stand davor vergleichen.
 - **Großschrift** (`PiiAnalyzer._upper_case`, seit 10.11.2026): Zeilen mit Wörtern in Großbuchstaben (ab 3
   Buchstaben, `normal_case` – längenneutral) werden zusätzlich in normaler Schreibweise geprüft; übernommen nur
   von `CASE_RECOGNIZERS` (NER, Anschrift, Name nach Anrede), nur mit mindestens einem solchen Wort, nur noch
@@ -284,7 +349,19 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
   Bewusst ausgenommen: der Zerleger für PDF-Inhaltsströme (`_instructions` 19, `_compound_end` 13; `# noqa: C901` mit
   Begründung im Code) und die Hilfsskripte `tools/benchmark_models.py` (27) und `tools/etw_pruefen.py` (13) – nicht
   Teil des Programms, in der CI nicht testbar. Nicht eingeschaltet: Regeln zu Parameterzahl und Funktionslänge.
-  An der Grenze: `export_pdf` (12). **Damit ist das Refactoring abgeschlossen**; offen bleibt mypy (nur Kern).
+  An der Grenze: `export_pdf` (12). **Damit ist das Refactoring abgeschlossen**.
+- **mypy für den Kern** (seit 11.11.2026): `mypy` ohne Argumente prüft `src/pii_redact/core` (14 Dateien) mit
+  `disallow_untyped_defs`, `check_untyped_defs`, `warn_unused_ignores`; geprüft auch mit `--platform win32` und
+  `--python-version 3.14`. Ausgangslage: 42 Meldungen, davon 27 fehlende Typangaben. PyMuPDF wird nicht verfolgt
+  (`follow_imports = "skip"`): Seine Typangaben sind lückenhaft (Dokument nicht iterierbar, Konstanten
+  `PDF_REDACT_*` fehlen) – alles aus `fitz` gilt deshalb als `Any`. Vier `# type: ignore`: drei mit Begründung wegen
+  Presidio (Vorgabewert `None` ohne `None` im Typ; `name` der Basisklasse), einer in `loaders._open_cleaned`
+  (`extras["hidden"]` – das Wörterbuch aus `strip_pdf_extras` ist als `dict[str, int]` erklärt, trägt aber auch
+  Seitenlisten und den Bericht). Importe nur für die Typprüfung stehen
+  unter `TYPE_CHECKING`, damit Presidio und die Texterkennung weiter erst bei Bedarf geladen werden. Drei
+  `assert … is not None` an Stellen, die vorher mit einem Fehler an `None` abgebrochen wären (Engine nicht geladen,
+  `area_rect` ohne Bereich, Modell nicht geladen). Nicht eingeschaltet: `--strict` (weitere 53 Meldungen, vor allem
+  `list`/`dict` ohne Elementtyp); Oberfläche, `cli.py` und `tools/` sind nicht dabei.
 - **Ergebnisvergleich** `tools/ergebnis_vergleich.py` (seit 10.11.2026): `pruefen --basis <Git-Stand>` checkt die
   Basis in einen eigenen Ordner aus, nimmt beide Stände auf und vergleicht (Rückgabewert 1 bei Abweichung). Aufnahme
   = Beispieldateien + vier erzeugte Sonderfälle (enger Zeilenabstand, gemischte Größen, gedreht/zugeschnitten,
@@ -304,14 +381,62 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
   deshalb über `ui/dialogs.ask_yes_no` (in Tests `dialogs.ask_yes_no` ersetzen, nicht `QMessageBox.question`),
   Schaltflächenleisten über `german_buttons`; `app.main` lädt zusätzlich `qtbase_de` (Kontextmenüs u. Ä.) – ob
   die Datei im gebauten Programm liegt, zeigt die Log-Zeile beim Start.
+- **Fremder Text nie als HTML** (`ui/safe_text.py`, seit 22.11.2026, Sicherheitsprüfung): Bei `AutoText`
+  (Vorgabe von `QLabel`, `QMessageBox.warning` u. Ä., Tooltips, `ToolTipRole`) entscheidet Qt per
+  `mightBeRichText` – Tag-artiges bis zum ersten Zeilenumbruch –, ob ein Text HTML ist. Ein eingeschleustes
+  `<img src="//server/…">` lädt Qt dann; unter Windows meldet sich das System dabei mit dem Konto des Nutzers am
+  fremden Server an. Betroffen waren Begründung/Fehler des KI-Servers, Dokumenttext in Tooltips, Namen und Vermerke
+  aus dem Arbeitsstand, Fehlermeldungen. **Regeln für neuen Code:** Beschriftung mit fremdem Text und ohne HTML →
+  `setTextFormat(PlainText)`; statische Meldungsfenster und Tooltips mit fremdem Text → `plain_text()` (unverdächtiger
+  Text bleibt gleich, sonst maskiertes HTML, das den Text wörtlich zeigt – Tests vergleichen weiter den Klartext);
+  eigenes HTML → fremde Teile mit `html.escape`. Statuszeile = `StatusLabel`: `setText` immer reiner Text,
+  `set_html` nur für die Erfolgsmeldung mit Link. `mightBeRichText` liegt in PySide6 in `QtGui.Qt`, nicht in
+  `QtCore.Qt`. Tests: `tests/test_ui_text.py` (u. a. Beleg, dass Qt ein `<img>` aus einer Datei wirklich lädt;
+  ohne die Änderung schlagen die Oberflächentests dort fehl).
 - `Settings.save` speichert alle Felder → IT-Vorgaben wirken nur bis zur ersten persönlichen Einstellung
   (daher `locked`).
+- **Vorgaben der IT nur aus geschützten Dateien** (`machine_trust.py`, seit 22.11.2026, Sicherheitsprüfung): Unter
+  Windows dürfen einfache Benutzer in `%ProgramData%` Ordner und Dateien anlegen – ohne Prüfung konnte jeder Nutzer
+  eines Terminalservers `defaults.json` (mit `locked`, Listen der Organisation, `llm_*`) oder Modelle für alle
+  ablegen. `settings_store.load_settings()` (Kommandozeile, Hauptfenster, `tools/ki_vergleich.py`) liest
+  `defaults.json` nur über `read_protected`: Prüfung an der geöffneten Datei, dann Lesen aus derselben (kein
+  Austausch dazwischen). Geschützt = Besitzer SYSTEM/Administratoren/TrustedInstaller und kein anderes Konto mit
+  Schreib-, Lösch- oder Rechteänderungsrecht (`WRITE_RIGHTS`); Linux/macOS: root, kein Schreibrecht für Gruppe und
+  andere. `paths.model_dirs()` nimmt `…\pii-redact\models` nur, wenn der ganze Baum geschützt ist (auch kein
+  Anlegen) und der Ordner darüber nicht austauschbar (`replaceable_problem`: Anlegen erlaubt, Löschen/Rechte nicht).
+  Sonst `TrustWarning` → stderr, Programmprotokoll, Startseite und Hinweisleiste (`MainWindow.trust_notices`, Hilfe
+  `#it-vorgaben`). **Entscheidung des Nutzers: übergehen und warnen**, nicht den Start verweigern. Bewusst streng:
+  Schreibrecht für eine Gruppe der IT → gilt nicht (steht in der IT-Anleitung mit den `icacls`-Befehlen). Ordner
+  ProgramData über `SHGetKnownFolderPath` statt Umgebungsvariable. Windows-Teil (ctypes) nur in der Windows-CI
+  testbar: `tests/test_machine_trust.py` legt per `net user` ein einfaches Konto an, setzt Besitzer und Rechte mit
+  `icacls` und schlägt in der CI fehl statt zu überspringen; der Linux-Teil läuft als root in der Cloud.
 - Manche LLM-Server kürzen zu lange Anfragen stillschweigend → Prüfkennung.
 - **Weiterleitungen bei der KI-Anfrage** (nachgestellt 10.11.2026): urllib folgt bei POST den Codes 301/302/303
   als GET ohne Inhalt, aber **mit** `Authorization` – auch zu einem anderen Server. `llm_review._opener` folgt
   deshalb keiner Weiterleitung; Meldung nennt das Ziel. (307/308 folgte urllib bei POST ohnehin nie.)
 - Textdateien, die eine vorhandene ersetzen (Text-Export, `Settings.save`), über `models.write_text_safely`
-  (`.tmp` + Umbenennen). `Settings.load` übergeht Werte der falschen Art je Datei (`_same_kind`).
+  (`.tmp` + Umbenennen). `Settings.load` übergeht je Datei Werte der falschen Art (`_same_kind`) und – seit
+  11.11.2026 – Werte außerhalb des gültigen Bereichs (`models._ALLOWED`: Schwelle 0–1, Ersetzungsart, Analyse-Modus,
+  Datenarten nur aus `all_keys()` – bei einer unbekannten gilt die ganze Liste nicht –, Zoom, KI-Grenzwerte).
+  Anlass: `"threshold": 45` ergab „0 Funde“ und einen ungeschwärzten Export mit Rückgabewert 0,
+  `"analysis_mode": "gründlich"` lief still als „Schnell“. Übergangene Schlüssel stehen in `Settings.ignored`
+  („Schlüssel (Datei)“, wird nicht gespeichert): Die Kommandozeile meldet sie auf stderr (auch bei `--selftest`),
+  das Hauptfenster im Protokoll. Eine ungültige Vorgabe der IT sperrt nichts (`locked` greift nur bei gültigem Wert).
+  Neue Einstellung mit begrenztem Wertebereich → in `_ALLOWED` eintragen.
+- **Prüfsummen im Arbeitsstand** (Format 2, seit 22.11.2026): `layout_sha` = SHA-256 über den Text mit jedem
+  Nicht-Leerraum-Zeichen als `x` – erkennt verschobene Positionen (Texterkennung ein/aus, andere Programmversion),
+  verrät aber nichts, was nicht schon im Ergebnis steht (Länge der Stellen steht ohnehin in `findings`). Bewusst
+  nicht „Text ohne Fundstellen“: hinge von den Funden ab, die sich beim Prüfen ändern (manuell ergänzte Namen
+  stünden ungeschützt in der Prüfsumme). Datei-`sha256` nur bei PDFs (`keeps_file_sha`); TXT/MD → neue
+  Änderungszeit = erneut prüfen. Format 1 (`text_sha` über den ganzen Text): `restore_findings` vergleicht einmal
+  damit und stellt um; TXT-`sha256` fällt beim Laden weg. Ohne jede Prüfsumme keine Übernahme der Funde.
+  Dateiname `pii-redact-arbeitsstand (nicht weitergeben).json`; der alte Name wird gelesen und beim Speichern
+  gelöscht (`OLD_WORKSPACE_NAME`). **Quellordner:** `Workspace.stored_source` liest nur den Text; Oberfläche
+  (`resume_folder`, „Zuletzt bearbeitet“) vergleicht mit `Settings.confirmed_sources` (Zielordner → Quelle +
+  Unterordner, gesetzt in `_activate_batch`), sonst `_ask_source` („Fortsetzen“/„Abbrechen“); `open_folder_dialog`
+  und Kommandozeile vergleichen als Text mit dem gewählten Quellordner, bevor `Workspace.load` den Pfad auflöst
+  (unter Windows meldet sich `resolve()` bei einem Netzwerkpfad am Server an). Tests: `tests/test_workspace_trust.py`;
+  Oberflächentests, die ohne `_activate_batch` fortsetzen, bestätigen mit `Dialogs(..., click="Fortsetzen")`.
 - Arbeitsstand mit „..“ im Pfad (von Hand verändert) ist unkritisch: `sync_with_disk` setzt alles, was der
   Abgleich im Quellordner nicht findet, auf „fehlt“; Kommandozeile und Oberfläche übergehen diese Einträge (Test).
 - KI-Tests gegen lokalen Fake-Server; Proxy-Variablen entfernen; Tools-Skripte per importlib → vorher in
@@ -328,6 +453,10 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
   zusätzlich analysiert; übernommen nur Muster-Treffer (keine NER), die über den Umbruch reichen und noch nicht
   von einem Muster-Fund abgedeckte Zeichen enthalten (Adressblöcke bleiben zwei Funde). Nicht abgedeckt: Zahl ohne
   Leerzeichen mitten umbrochen (Steuer-ID „86095⏎742719“) – kommt bei Fließtext praktisch nicht vor.
+  Linearer Aufwand (seit 22.11.2026, Sicherheitsprüfung): `_number_break_ranges` hängt Umbrüche an, statt die Liste
+  je Umbruch zu kopieren (100 000 Zeilen „1“: 16 s → 0,03 s); `_cross_line` prüft „reicht über einen Umbruch“ per
+  Binärsuche (`_contains_any`) statt je Fund alle Umbrüche (20 000 Zeilen „+49 171 …“: 10 s weniger). Was bleibt,
+  ist die Analyse selbst – der Prüftext ist bei solchen Blöcken so lang wie der ganze Text (linear).
 - **Telemetrie von onnxruntime** (gefunden 26.10.2026): Windows-Wheels protokollieren über ETW (ProcessInfo beim
   Laden; SessionCreation u. a. mit `modelFileName`, RuntimeError mit Meldung), Linux-Wheels (mind. 1.30) haben einen
   eigenen Sende-Client an `mobile.events.data.microsoft.com` mit Geräte-ID unter
@@ -352,3 +481,5 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
    `ki_vergleich` wählen, `defaults.json` mit Sperre, Datenschutzfreigabe.
 3. Rechtlich bestätigen lassen: Mitlieferung des AFL-3.0-Modells neben dem AGPL-Programm.
 4. Später bei Bedarf: Sperre gegen gleichzeitige Bearbeitung desselben Zielordners.
+5. Idee für später, nur bei erkennbarem Bedarf: API-Schlüssel im Windows-Anmeldespeicher für Einzelanwender
+   (siehe „Entscheidungen“).

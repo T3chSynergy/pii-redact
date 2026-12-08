@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import logging
 import threading
 from pathlib import Path
 
@@ -30,17 +32,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..core import AnalysisMode, ReplaceMode, Settings, UnsupportedFileError, llm_review, load_document
-from ..core.loaders import SUPPORTED_SUFFIXES
+from ..core import AnalysisMode, ReplaceMode, UnsupportedFileError, llm_review, load_document
+from ..core.loaders import SUPPORTED_SUFFIXES, Level, Notice
 from ..core.redactor import pdf_redaction_plan, rects_of
 from ..paths import find_ner_model, ner_model_info
-from ..settings_store import defaults_path, settings_path
+from ..settings_store import load_settings, settings_path
 from . import dialogs
 from .batch_panel import BatchPanel, ReviewBar
 from .findings_panel import FindingsPanel
 from .ki_panel import KiReviewPanel
 from .notices import NoticeBar, NoticeButton, page_marks
 from .pdf_view import Overlay, PdfPagesView
+from .safe_text import StatusLabel, plain_text
 from .session import DocumentSession
 from .settings_dialog import SettingsDialog, needs_reanalysis
 from .text_view import HighlightTextView
@@ -50,6 +53,8 @@ from .window_export import ExportMixin
 from .window_ki import KiMixin
 from .window_view import ZOOM_PRESETS, ViewMixin
 from .worker import AnalysisRunner
+
+log = logging.getLogger(__name__)
 
 FILE_FILTER = ("Dokumente (*.pdf *.txt *.md *.markdown *.text *.log);;PDF (*.pdf);;Text (*.txt);;"
                "Markdown (*.md *.markdown)")
@@ -88,7 +93,15 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
 
     def __init__(self):
         super().__init__()
-        self.settings = Settings.load(settings_path(), defaults_path())
+        self.settings, warnings = load_settings(settings_path())
+        # Vorgaben bzw. Modelle der IT, die nicht gelten, weil sie nicht geschützt sind: Protokoll, Startseite und
+        # Hinweisleiste – die Nutzerin soll es der IT melden können
+        self.trust_notices = [Notice("it_vorgaben", Level.CRITICAL, w.short, w.detail) for w in warnings]
+        for w in warnings:
+            log.warning("%s", w.detail)
+        for item in self.settings.ignored:
+            log.warning("Einstellungen: ungültiger Wert für %s – übergangen, es gilt die Vorgabe der IT bzw. die "
+                        "Voreinstellung", item)
         self._mode_fallback = False
         if self.settings.analysis_mode == AnalysisMode.THOROUGH and find_ner_model(self.settings.ner_model) is None:
             self.settings.analysis_mode = AnalysisMode.FAST  # Modell (noch) nicht installiert
@@ -149,6 +162,8 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
         hint = QLabel(self._welcome_html())
         self.welcome_label = hint
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hint.setWordWrap(bool(self.trust_notices))      # die Warnung zu den Vorgaben der IT ist lang
+        hint.linkActivated.connect(self.show_help)
         btn = QPushButton("Datei öffnen …")
         btn.setFixedWidth(220)
         btn.clicked.connect(self.open_dialog)
@@ -244,13 +259,14 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
         self.batch_panel.exportUnreviewed.connect(self.export_unreviewed)
         self.batch_panel.openProtocol.connect(lambda: self._open_path(self.batch.protocol_path if self.batch else None))
         self.batch_panel.openTarget.connect(lambda: self._open_path(self.batch.target if self.batch else None))
+        self.batch_panel.saveZip.connect(self.save_results_zip)
         self.batch_panel.closeRequested.connect(self.close_batch)
         self._batch_save_timer = QTimer(self, singleShot=True, interval=800)
         self._batch_save_timer.timeout.connect(self._save_batch)
 
     def _build_status_bar(self) -> None:
         """Statusleiste: Meldung, Zähler der Hinweise, Fortschritt, Analyse-Modus."""
-        self.status_label = QLabel("Bereit")
+        self.status_label = StatusLabel("Bereit")   # immer reiner Text, außer der Erfolgsmeldung mit Link
         self.status_label.setAccessibleName("Status")
         self.status_label.linkActivated.connect(self._on_status_link)
         self.progress = QProgressBar()
@@ -340,7 +356,9 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
                 "<p>PDF-, TXT- oder Markdown-Datei (oder einen ganzen Ordner) hierher ziehen<br>"
                 "oder <b>Datei → Öffnen</b> (Strg+O).</p>"
                 f"<p style='color:gray'>{local}</p>"
-                "<p style='color:gray'>Hilfe: <b>F1</b> oder <b>Hilfe → Anwenderhilfe</b></p>")
+                "<p style='color:gray'>Hilfe: <b>F1</b> oder <b>Hilfe → Anwenderhilfe</b></p>"
+                + "".join(f"<p style='color:#a33a00'><b>⚠ {html.escape(n.short)}</b><br>{html.escape(n.detail)} "
+                          "<a href='it-vorgaben'>Mehr …</a></p>" for n in self.trust_notices))
 
     def _build_actions(self) -> None:
         self.actions_ = {}
@@ -370,6 +388,8 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
         act("open_folder", "&Ordner bearbeiten …", lambda: self.open_folder_dialog(), "Ctrl+Shift+O",
             SP.SP_DirOpenIcon, "Alle Dateien eines Ordners analysieren, prüfen und exportieren")
         act("resume_folder", "Ordner-Arbeit fo&rtsetzen …", self.resume_folder_dialog)
+        act("zip_results", "&Ergebnisse als ZIP speichern …", self.save_results_zip, tip=
+            "Bereinigte Dateien der Ordner-Arbeit als ZIP speichern – zum Weitergeben, ohne Arbeitsstand")
         act("close_folder", "Ordner-Arbeit &schließen", self.close_batch)
         act("confirm_next", "&Geprüft && weiter", self.confirm_and_next, "Ctrl+Return")
         act("prev_file", "&Vorherige Datei", lambda: self._step_file(-1), "Alt+Left")
@@ -413,7 +433,7 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
         m.addActions([a["open"], a["open_folder"], a["resume_folder"]])
         self.recent_menu = m.addMenu("&Zuletzt bearbeitete Ordner")
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
-        m.addAction(a["close_folder"])
+        m.addActions([a["zip_results"], a["close_folder"]])
         m.addSeparator()
         m.addAction(a["reanalyze"])
         m.addSeparator()
@@ -503,7 +523,7 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
         try:
             doc = self._load(path)
         except (UnsupportedFileError, OSError, RuntimeError) as exc:
-            QMessageBox.warning(self, "Datei kann nicht geöffnet werden", str(exc))
+            QMessageBox.warning(self, "Datei kann nicht geöffnet werden", plain_text(str(exc)))
             return
         if self.batch:
             self.close_batch(show_welcome=False)
@@ -589,7 +609,7 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
         self.progress.hide()
         self.status_label.setText("Analyse fehlgeschlagen")
         self._update_actions()
-        QMessageBox.critical(self, "Analyse fehlgeschlagen", message)
+        QMessageBox.critical(self, "Analyse fehlgeschlagen", plain_text(message))
 
     # ================================================================== Anzeige
     def _on_session_changed(self) -> None:
@@ -686,7 +706,7 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
     def _show_notices(self, doc) -> None:
         """Hinweise zum Dokument verteilen: kritische als einzeilige Leiste (außer bei „Kompakte
         Hinweise“), alle im Zähler der Statusleiste, seitenbezogene als Symbol in der Seitenansicht."""
-        notices = doc.notices if doc else []
+        notices = self.trust_notices + (doc.notices if doc else [])
         self.notice_bar.set_notices([] if self.settings.compact_notices else notices)
         self.notice_btn.set_notices(notices)
         marks = page_marks(notices)
@@ -783,7 +803,7 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
         awaiting = in_batch and self._awaiting_rel is not None and self._awaiting_rel == self.batch_rel
         a["reanalyze"].setEnabled(a["reanalyze"].isEnabled() and not awaiting)
         a["confirm_next"].setEnabled(in_batch and has and not busy and not awaiting)
-        for k in ("prev_file", "next_file", "close_folder"):
+        for k in ("prev_file", "next_file", "zip_results", "close_folder"):
             a[k].setEnabled(in_batch)
         ki = llm_review.is_configured(self.settings)
         a["ki_review"].setVisible(ki)
@@ -901,7 +921,7 @@ class MainWindow(BatchMixin, KiMixin, EditMixin, ViewMixin, ExportMixin, QMainWi
         from PySide6.QtGui import QDesktopServices
 
         if not path.exists():
-            QMessageBox.information(self, "Nicht vorhanden", f"{path} existiert (noch) nicht.")
+            QMessageBox.information(self, "Nicht vorhanden", plain_text(f"{path} existiert (noch) nicht."))
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
