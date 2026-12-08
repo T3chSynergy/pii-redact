@@ -136,6 +136,12 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 23.11.2026; 0.8.7: 
     2026.10.19. Pillow nur über rapidocr; `ocr.py` übergibt ein ndarray, Pillows Datei-Decoder laufen nie.
   - 26.10.2026: Sicherheitsupdate filelock 4.0.3 → 4.2.4 (3 CVEs, Fix ab 4.2.1); nur indirekt über
     tldextract/huggingface-hub, im Programm nicht direkt genutzt.
+  - 08.12.2026: Sicherheitsupdate filelock 4.2.4 → 4.3.3 (23 Dependabot-Meldungen, 4 mittel/19 niedrig, pip-audit
+    kennt 30; Fix ab 4.3.0). 4.3 baut die Interna um (private Module umbenannt), öffentliche Schnittstelle und
+    Signaturen gleich. tldextract nutzt nur `FileLock`, huggingface-hub `FileLock`/`SoftFileLock`/`Timeout`.
+  - **Sicherheitsmeldungen aus der Cloud lesen:** Dependabot geht (`gh api repos/T3chSynergy/pii-redact/dependabot/alerts`),
+    CodeQL-Funde nicht (403 „Resource not accessible by integration“ – der Claude-App fehlt das Recht), Secret
+    Scanning sperrt der Proxy. CodeQL und Secret Scanning daher nur in der Weboberfläche (Security).
   - **Bei jedem Sicherheitsupdate auch die Untergrenze in `pyproject.toml` und `requirements.txt` anheben**
     (Abschnitt „Sicherheits-Untergrenzen“). Grund: Dependabot liest den Abhängigkeitsgraphen in zwei Durchläufen –
     `/packaging` (nur bei Änderung der Lock-Datei) und `/` (nur bei Änderung von pyproject.toml/requirements*.txt
@@ -143,7 +149,7 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 23.11.2026; 0.8.7: 
     Stand und erzeugt weiter Meldungen (so geschehen nach 0.8.1: 10 falsche Alarme zu pillow/certifi). Zusätzlicher
     Nutzen: `setup.bat` installiert nach `pyproject.toml`, nicht nach der Lock-Datei. Prüfen: SBOM
     `gh api repos/T3chSynergy/pii-redact/dependency-graph/sbom` (je Paket nur noch eine Version).
-  - Stand 26.10.2026: keine bekannten Lücken. Gebündeltes Update erledigt (kleine Updates, spaCy 3.8.17/thinc
+  - Stand 08.12.2026: keine bekannten Lücken (pip-audit). Gebündeltes Update vom 26.10.2026 erledigt (kleine Updates, spaCy 3.8.17/thinc
     8.3.14, Presidio 2.2.365, onnxruntime 1.31, tokenizers 0.23.3, pydantic 2.14.1, omegaconf 2.4.0, PySide6 6.11.3,
     opencv 4.14; Funde aller Beispieldateien unverändert). Später einzeln: PyMuPDF 2, PySide6 6.12, rapidocr 3.10,
     huggingface-hub 2. Nicht möglich: numpy 2.5 und preshed ≥ 3.0.14 (Presidio 2.2.365
@@ -171,7 +177,7 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 23.11.2026; 0.8.7: 
   das Modell fehlt > 0), Aufruffehler = 1, `--einstellungen`, `--version`. Tests: `tests/test_cli.py`.
 - **CI (GitHub Actions, `.github/workflows/tests.yml`):** bei jedem PR und Push auf `dev`/`main`. Job „Tests“
   auf `windows-latest`, Python 3.14, Pakete aus der Lock-Datei, Transformer-Modell vom neuesten Release
-  (`gh release download`, Prüfsummen aus `packaging/modell.sha256`, zwischengespeichert), `ruff check` (Regeln in `pyproject.toml`: F, E, W, I, B, UP, SIM bei 120 Zeichen, C901 mit höchstens 12 Verzweigungspfaden je Funktion; ruff in der CI auf `0.17.x` festgelegt), `mypy` für den Kern (`[tool.mypy]`: jede Funktion in `src/pii_redact/core` mit vollständigen Typangaben, mypy in der CI auf `2.4.x` festgelegt),
+  (`gh release download`, Prüfsummen aus `packaging/modell.sha256`, zwischengespeichert; in der Cloud geht `gh release download` nicht – GraphQL gesperrt –, dort Asset-ID per `gh api …/releases/tags/<tag>` und `gh api -H "Accept: application/octet-stream" …/releases/assets/<id>`), `ruff check` (Regeln in `pyproject.toml`: F, E, W, I, B, UP, SIM bei 120 Zeichen, C901 mit höchstens 12 Verzweigungspfaden je Funktion; ruff in der CI auf `0.17.x` festgelegt), `mypy` für den Kern (`[tool.mypy]`: jede Funktion in `src/pii_redact/core` mit vollständigen Typangaben, mypy in der CI auf `2.4.x` festgelegt),
   `pytest`. Actions per Commit-SHA mit Versionskommentar; `.github/dependabot.yml` (nur `github-actions`, monatlich,
   PRs gegen `dev`; wirkt aus `main`) – beim Aktualisieren SHA und Kommentar zusammen ändern. Job „Sicherheitslücken“: `pip-audit` gegen die Lock-Datei (Ubuntu).
   `branch-guard.yml`: PR gegen `main` nur von `dev` (sonst rot). `build.yml`: `build.bat` auf Windows
