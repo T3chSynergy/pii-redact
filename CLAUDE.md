@@ -143,6 +143,19 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 08.12.2026; 0.8.8: 
   - 08.12.2026: Sicherheitsupdate filelock 4.2.4 → 4.3.3 (30 Dependabot-Meldungen, 5 mittel/25 niedrig – zunächst
     23, der Rest am selben Tag nachgetragen; Fix ab 4.3.0). 4.3 baut die Interna um (private Module umbenannt), öffentliche Schnittstelle und
     Signaturen gleich. tldextract nutzt nur `FileLock`, huggingface-hub `FileLock`/`SoftFileLock`/`Timeout`.
+  - 25.12.2026: Dependabot-Meldung Nr. 76 zu pillow (CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9, mittel): `ImageMath`
+    stürzt bei Division/Rest von INT32_MIN durch −1 ab. **Noch keine korrigierte Version** (13.0.0 ist die neueste,
+    betroffen ≤ 13.0.0; die Meldung verweist auf Pillow-PR 10641 als Korrektur). **Programm nicht betroffen:** weder
+    pii-redact noch rapidocr 3.9.2 (einziges Paket der Lock-Datei, das Pillow verlangt) rufen `ImageMath` auf, in
+    Pillow selbst lädt es kein anderes Modul; im Release-ZIP 0.8.8 fehlen `PIL.ImageMath` und `_imagingmath.pyd` ganz
+    (PyInstaller nimmt nur Importiertes mit). pip-audit meldet die Lücke trotzdem (Rückgabewert 1, Job
+    „Sicherheitslücken“ rot) → befristete Ausnahme `--ignore-vuln CVE-2026-137940` in `tests.yml`, nur für diese eine
+    Meldung. Dependabot-Meldung bleibt offen (schließt sich mit dem Update von selbst). Kein Release nötig.
+    **Sobald Pillow > 13.0.0 erschienen ist:** Lock-Datei, Untergrenzen (`pyproject.toml`, `requirements.txt`),
+    Ausnahme in `tests.yml` entfernen, `CHANGELOG.md`.
+  - **Ist ein Modul im gebauten Programm?** Release-ZIP laden (Asset-ID, siehe „CI“), Dateiliste nach der `.pyd`
+    durchsuchen; die Namen der Python-Module stehen lesbar in beiden EXE-Dateien (Verzeichnis des PYZ-Archivs) –
+    Bytes nach `PIL.ImageMath` durchsuchen, Gegenprobe mit einem Modul, das sicher dabei ist (`PIL.ImageOps`).
   - **Sicherheitsmeldungen aus der Cloud lesen:** Dependabot geht (`gh api repos/T3chSynergy/pii-redact/dependabot/alerts`),
     CodeQL-Funde nicht (403 „Resource not accessible by integration“ – der Claude-App fehlt das Recht), Secret
     Scanning sperrt der Proxy. CodeQL und Secret Scanning daher nur in der Weboberfläche (Security).
@@ -153,7 +166,8 @@ Modellvergleich), Lizenz AGPL-3.0-or-later. 376 Tests (Stand 08.12.2026; 0.8.8: 
     Stand und erzeugt weiter Meldungen (so geschehen nach 0.8.1: 10 falsche Alarme zu pillow/certifi). Zusätzlicher
     Nutzen: `setup.bat` installiert nach `pyproject.toml`, nicht nach der Lock-Datei. Prüfen: SBOM
     `gh api repos/T3chSynergy/pii-redact/dependency-graph/sbom` (je Paket nur noch eine Version).
-  - Stand 08.12.2026: keine bekannten Lücken (pip-audit). Gebündeltes Update vom 26.10.2026 erledigt (kleine Updates, spaCy 3.8.17/thinc
+  - Stand 25.12.2026: eine bekannte Lücke ohne Korrektur (pillow, CVE-2026-137940, Programm nicht betroffen – siehe
+    oben), sonst keine (pip-audit). Gebündeltes Update vom 26.10.2026 erledigt (kleine Updates, spaCy 3.8.17/thinc
     8.3.14, Presidio 2.2.365, onnxruntime 1.31, tokenizers 0.23.3, pydantic 2.14.1, omegaconf 2.4.0, PySide6 6.11.3,
     opencv 4.14; Funde aller Beispieldateien unverändert). Später einzeln: PyMuPDF 2, PySide6 6.12, rapidocr 3.10,
     huggingface-hub 2. Nicht möglich: numpy 2.5 und preshed ≥ 3.0.14 (Presidio 2.2.365
@@ -487,3 +501,6 @@ aktualisiert; `tests/test_erkennung.py` prüft Mindestquoten (Schnell/Gründlich
 4. Später bei Bedarf: Sperre gegen gleichzeitige Bearbeitung desselben Zielordners.
 5. Idee für später, nur bei erkennbarem Bedarf: API-Schlüssel im Windows-Anmeldespeicher für Einzelanwender
    (siehe „Entscheidungen“).
+6. **Pillow:** zu Beginn jeder Sitzung prüfen, ob eine Version > 13.0.0 erschienen ist (`pip index versions pillow`;
+   bisher vierteljährlich, zuletzt 02.01., 01.04., 01.07., 16.10.2026) – dann Sicherheitsupdate für CVE-2026-137940
+   und die Ausnahme in `tests.yml` entfernen (siehe „Abhängigkeiten“, 25.12.2026).
