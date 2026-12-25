@@ -92,8 +92,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14"
+      # Befristete Ausnahme (25.12.2026): CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9, Pillow <= 13.0.0 –
+      # ImageMath: Division/Rest von INT32_MIN durch -1 bringt den Prozess zum Absturz. Es gibt noch keine
+      # korrigierte Version. Das Programm ist nicht betroffen: Weder pii-redact noch RapidOCR rufen ImageMath
+      # auf, und im gebauten Programm fehlen PIL.ImageMath und _imagingmath.pyd ganz (geprüft am Release 0.8.8).
+      # Nur diese eine Meldung ist ausgenommen – jede andere lässt den Job weiter fehlschlagen.
+      # Entfernen, sobald eine korrigierte Pillow-Version in der Lock-Datei steht.
       - name: pip-audit gegen die Lock-Datei
         run: |
           pip install pip-audit
           grep -v " @ " packaging/requirements-lock.txt > lock-ohne-modell.txt
-          pip-audit -r lock-ohne-modell.txt --no-deps --disable-pip --progress-spinner off
+          pip-audit -r lock-ohne-modell.txt --no-deps --disable-pip --progress-spinner off --ignore-vuln CVE-2026-137940
